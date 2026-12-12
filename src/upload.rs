@@ -109,19 +109,10 @@ fn object(value: Value) -> Map<String, Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::client::Endpoint;
     use crate::testing::FakeServer;
     use std::io::Write;
 
     const IMPORT_ID: &str = "00000000-0000-0000-0000-000000000001";
-
-    fn endpoint(port: u16) -> Endpoint {
-        Endpoint {
-            host: "127.0.0.1".into(),
-            port,
-            token: None,
-        }
-    }
 
     #[tokio::test]
     async fn splits_the_file_into_frames_vcam_accepts() {
@@ -137,7 +128,7 @@ mod tests {
         let mut file = tempfile::NamedTempFile::new().unwrap();
         file.write_all(&content).unwrap();
 
-        let connection = Connection::connect(&endpoint(server.port)).await.unwrap();
+        let connection = Connection::connect(&server.endpoint()).await.unwrap();
         let result = upload(
             &connection,
             "avatar.import",
@@ -177,7 +168,7 @@ mod tests {
         })
         .await;
         let file = tempfile::NamedTempFile::new().unwrap();
-        let connection = Connection::connect(&endpoint(server.port)).await.unwrap();
+        let connection = Connection::connect(&server.endpoint()).await.unwrap();
         let outcome = upload(
             &connection,
             "image.import",
@@ -199,7 +190,7 @@ mod tests {
         })
         .await;
         let file = tempfile::NamedTempFile::new().unwrap();
-        let connection = Connection::connect(&endpoint(server.port)).await.unwrap();
+        let connection = Connection::connect(&server.endpoint()).await.unwrap();
         let outcome = upload(
             &connection,
             "avatar.import",

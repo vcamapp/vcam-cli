@@ -6,6 +6,8 @@ use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
+use crate::client::Endpoint;
+
 type Handler = dyn Fn(&str, &Value) -> Result<Value, Value> + Send + Sync;
 
 #[derive(Default)]
@@ -16,7 +18,7 @@ struct Log {
 
 /// A WebSocket server that answers JSON-RPC requests with `handler` and records what it receives
 pub struct FakeServer {
-    pub port: u16,
+    port: u16,
     log: Arc<Mutex<Log>>,
     pushes: mpsc::UnboundedSender<Value>,
 }
@@ -66,6 +68,14 @@ impl FakeServer {
         Self { port, log, pushes }
     }
 
+    pub fn endpoint(&self) -> Endpoint {
+        Endpoint {
+            host: "127.0.0.1".into(),
+            port: self.port,
+            token: None,
+        }
+    }
+
     pub fn requests(&self) -> Vec<(String, Value)> {
         self.log.lock().unwrap().requests.clone()
     }
@@ -79,4 +89,9 @@ impl FakeServer {
             .pushes
             .send(json!({ "jsonrpc": "2.0", "method": method, "params": params }));
     }
+}
+
+/// The bundled OpenRPC document, for tests that change it before serving it
+pub fn bundled_document() -> Value {
+    serde_json::from_str(include_str!("../spec/openrpc.json")).unwrap()
 }

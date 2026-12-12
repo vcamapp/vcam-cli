@@ -309,22 +309,16 @@ impl ServerHandler for VCamServer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::FakeServer;
+    use crate::testing::{FakeServer, bundled_document};
 
     async fn state_with(server: &FakeServer) -> Arc<State> {
-        let endpoint = Endpoint {
-            host: "127.0.0.1".into(),
-            port: server.port,
-            token: None,
-        };
-        Arc::new(State::new(endpoint, Vec::new()))
+        Arc::new(State::new(server.endpoint(), Vec::new()))
     }
 
     fn discover_and(
         handler: impl Fn(&str, &Value) -> Result<Value, Value> + Send + Sync + 'static,
     ) -> impl Fn(&str, &Value) -> Result<Value, Value> + Send + Sync + 'static {
-        let document: Value =
-            serde_json::from_str(include_str!("../../spec/openrpc.json")).unwrap();
+        let document = bundled_document();
         move |method, params| match method {
             "rpc.discover" => Ok(document.clone()),
             "events.subscribe" => Ok(json!(true)),
@@ -334,8 +328,7 @@ mod tests {
 
     #[tokio::test]
     async fn follows_the_tools_of_the_running_vcam() {
-        let mut document: Value =
-            serde_json::from_str(include_str!("../../spec/openrpc.json")).unwrap();
+        let mut document = bundled_document();
         document["methods"]
             .as_array_mut()
             .unwrap()

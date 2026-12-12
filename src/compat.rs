@@ -48,12 +48,12 @@ fn unavailable(running: &Spec, what: &str, since: Option<&str>) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::{Value, json};
+    use crate::testing::bundled_document;
+    use serde_json::json;
 
     /// The bundled spec with `scene.rename` and `--easing` of `scene.load` marked as added in 0.2.0
     fn newer() -> Spec {
-        let mut document: Value =
-            serde_json::from_str(include_str!("../spec/openrpc.json")).unwrap();
+        let mut document = bundled_document();
         document["info"]["version"] = json!("0.2.0");
         for method in document["methods"].as_array_mut().unwrap() {
             match method["name"].as_str().unwrap() {
@@ -73,8 +73,7 @@ mod tests {
 
     /// What a VCam on 0.1.0 would serve for `newer`
     fn older() -> Spec {
-        let mut document: Value =
-            serde_json::from_str(include_str!("../spec/openrpc.json")).unwrap();
+        let mut document = bundled_document();
         document["info"]["version"] = json!("0.1.0");
         let methods = document["methods"].as_array_mut().unwrap();
         methods.retain(|m| m["name"] != "scene.rename" && m["name"] != "motion.started");
