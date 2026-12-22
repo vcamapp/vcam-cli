@@ -26,12 +26,31 @@ use tools::{
 const EVENT_BUFFER_LIMIT: usize = 100;
 const LIST_CONNECT_TIMEOUT: Duration = Duration::from_secs(1);
 
-const INSTRUCTIONS: &str = "\
-Controls VCam, the virtual camera app with an avatar, through the VCam API.
-- Changes are saved to the user's scene. To experiment, run scene_duplicate, work in the copy, and load the original scene again when done.
-- After placing or changing something, check how it looks with frame_capture.
-- Object positions are fractions of the canvas measured from its center, with y pointing up.
-- There are no tools to change VCam settings. When VCam is unreachable or frame_capture is not allowed, ask the user to change the VCam API settings.";
+/// `--tools` can leave out the tools some lines rely on, so those lines go with them
+fn instructions(tools: &[ToolDefinition]) -> String {
+    let has = |name: &str| tools.iter().any(|t| t.name == name);
+    let can_capture = has("frame_capture");
+    let mut lines = vec![
+        "Controls VCam, the virtual camera app with an avatar, through the VCam API.",
+        if has("scene_duplicate") {
+            "- Changes are saved to the user's scene. To experiment, run scene_duplicate, work in the copy, and load the original scene again when done."
+        } else {
+            "- Changes are saved to the user's scene."
+        },
+    ];
+    if can_capture {
+        lines.push("- After placing or changing something, check how it looks with frame_capture.");
+    }
+    lines.push(
+        "- Object positions are fractions of the canvas measured from its center, with y pointing up.",
+    );
+    lines.push(if can_capture {
+        "- There are no tools to change VCam settings. When VCam is unreachable or frame_capture is not allowed, ask the user to change the VCam API settings."
+    } else {
+        "- There are no tools to change VCam settings. When VCam is unreachable, ask the user to change the VCam API settings."
+    });
+    lines.join("\n")
+}
 
 pub async fn serve(endpoint: Endpoint, prefixes: Vec<String>) -> Result<(), Error> {
     let server = VCamServer {
@@ -254,7 +273,7 @@ impl ServerHandler for VCamServer {
                 .enable_tool_list_changed()
                 .build(),
         )
-        .with_instructions(INSTRUCTIONS);
+        .with_instructions(instructions(&self.state.tools.read().unwrap()));
         config.server_info =
             Implementation::new("vcam", env!("CARGO_PKG_VERSION")).with_title("VCam");
         config.server_info.website_url = Some("https://github.com/vcamapp/vcam-cli".into());
@@ -398,5 +417,17 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(error.to_string(), "Scene was not found. (scene_not_found)");
+    }
+
+    #[test]
+    fn names_only_the_listed_tools_in_the_instructions() {
+        let text = |prefixes: &[&str]| {
+            let prefixes: Vec<String> = prefixes.iter().map(|s| s.to_string()).collect();
+            instructions(&tool_definitions(&Spec::bundled(), &prefixes))
+        };
+        let all = text(&[]);
+        assert!(all.contains("scene_duplicate") && all.contains("frame_capture"));
+        let some = text(&["object", "text"]);
+        assert!(!some.contains("scene_duplicate") && !some.contains("frame_capture"));
     }
 }

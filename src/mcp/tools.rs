@@ -95,22 +95,23 @@ fn upload_tool(spec: &Spec, prefix: &str) -> ToolDefinition {
     let commit = spec
         .method(&format!("{prefix}.commit"))
         .expect("upload prefixes have a commit method");
+    // The accepted extensions are only stated on the begin step, which the tool hides
+    let filename_description = spec
+        .method(&format!("{prefix}.begin"))
+        .and_then(|m| m.params().into_iter().find(|p| p.name == "filename"))
+        .and_then(|p| p.description)
+        .unwrap_or_default();
+    let path_description =
+        format!("Path to the local file to upload. Its file name is kept. {filename_description}");
     let mut path = Map::new();
     path.insert(
         "path".into(),
-        json!({ "type": "string", "description": "Path to the local file to upload. The file name is kept." }),
+        json!({ "type": "string", "description": path_description.trim_end() }),
     );
-    let begin_description = spec
-        .method(&format!("{prefix}.begin"))
-        .and_then(|m| m.summary())
-        .unwrap_or_default();
     ToolDefinition {
         name: tool_name(prefix),
         kind: ToolKind::Upload(prefix.to_owned()),
-        description: format!(
-            "{} Uploads the local file at `path`. ({begin_description})",
-            describe(commit)
-        ),
+        description: format!("Uploads the local file at `path`. {}", describe(commit)),
         input_schema: input_schema(spec, commit, &["importId"], path, vec!["path".into()]),
         annotations: annotations(commit.effect()),
     }
