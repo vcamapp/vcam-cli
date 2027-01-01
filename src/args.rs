@@ -3,7 +3,7 @@ use std::io::Read;
 use serde_json::{Map, Number, Value};
 
 use crate::error::Error;
-use crate::spec::{Method, Spec, type_label};
+use crate::spec::{Method, Param, Spec, type_label};
 
 /// Builds the params of `method` from `--name value` flags and `--params <json>`.
 /// Names in `skip` are filled in by the caller, so they are neither accepted nor required.
@@ -13,6 +13,7 @@ pub fn parse_params(
     args: &[String],
     skip: &[&str],
 ) -> Result<Map<String, Value>, Error> {
+    let accepted = method.params_except(skip);
     let mut base = Map::new();
     let mut flags = Map::new();
     let mut index = 0;
@@ -41,10 +42,10 @@ pub fn parse_params(
             index += 1;
             continue;
         }
-        let param = method
-            .param(name)
-            .filter(|p| !skip.contains(&p.name))
-            .ok_or_else(|| unknown_param(method, name, skip))?;
+        let param = accepted
+            .iter()
+            .find(|p| p.name == name)
+            .ok_or_else(|| unknown_param(method, name, &accepted))?;
         let is_boolean = spec
             .resolve(param.schema)
             .get("type")
@@ -67,13 +68,13 @@ pub fn parse_params(
     }
 
     for name in base.keys() {
-        if method.param(name).is_none() || skip.contains(&name.as_str()) {
-            return Err(unknown_param(method, name, skip));
+        if !accepted.iter().any(|p| p.name == name) {
+            return Err(unknown_param(method, name, &accepted));
         }
     }
     base.extend(flags);
-    for param in method.params() {
-        if param.required && !skip.contains(&param.name) && !base.contains_key(param.name) {
+    for param in &accepted {
+        if param.required && !base.contains_key(param.name) {
             return Err(Error::Usage(format!(
                 "{} needs --{} <{}>",
                 method.name(),
@@ -99,13 +100,8 @@ fn read_params_object(raw: &str) -> Result<Map<String, Value>, Error> {
     }
 }
 
-fn unknown_param(method: Method<'_>, name: &str, skip: &[&str]) -> Error {
-    let known: Vec<String> = method
-        .params()
-        .iter()
-        .filter(|p| !skip.contains(&p.name))
-        .map(|p| format!("--{}", p.name))
-        .collect();
+fn unknown_param(method: Method<'_>, name: &str, accepted: &[Param<'_>]) -> Error {
+    let known: Vec<String> = accepted.iter().map(|p| format!("--{}", p.name)).collect();
     if known.is_empty() {
         Error::Usage(format!(
             "{} takes no parameters, but got --{name}",

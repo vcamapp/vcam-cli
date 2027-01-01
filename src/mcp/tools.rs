@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use serde_json::{Map, Value, json};
 
 use crate::spec::{Method, Spec, schema_ref_name};
+use crate::upload;
 
 /// `frame.capture` images go back to the model, so they are kept small unless asked otherwise.
 pub const DEFAULT_CAPTURE_WIDTH: u64 = 960;
@@ -93,7 +94,7 @@ fn method_tool(spec: &Spec, method: Method<'_>) -> ToolDefinition {
 
 fn upload_tool(spec: &Spec, prefix: &str) -> ToolDefinition {
     let commit = spec
-        .method(&format!("{prefix}.commit"))
+        .upload_commit(prefix)
         .expect("upload prefixes have a commit method");
     // The accepted extensions are only stated on the begin step, which the tool hides
     let filename_description = spec
@@ -112,7 +113,13 @@ fn upload_tool(spec: &Spec, prefix: &str) -> ToolDefinition {
         name: tool_name(prefix),
         kind: ToolKind::Upload(prefix.to_owned()),
         description: format!("Uploads the local file at `path`. {}", describe(commit)),
-        input_schema: input_schema(spec, commit, &["importId"], path, vec!["path".into()]),
+        input_schema: input_schema(
+            spec,
+            commit,
+            upload::FILLED_PARAMS,
+            path,
+            vec!["path".into()],
+        ),
         annotations: annotations(commit.effect()),
     }
 }
@@ -173,10 +180,7 @@ fn input_schema(
     mut properties: Map<String, Value>,
     mut required: Vec<String>,
 ) -> Value {
-    for param in method.params() {
-        if skip.contains(&param.name) {
-            continue;
-        }
+    for param in method.params_except(skip) {
         let mut schema = rewrite_refs(param.schema.clone());
         if let (Some(description), Some(object)) = (param.description, schema.as_object_mut()) {
             object.insert("description".into(), json!(description));

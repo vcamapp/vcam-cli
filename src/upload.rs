@@ -13,6 +13,9 @@ const IMPORT_ID_LENGTH: usize = 36;
 const MAX_FRAME_LENGTH: usize = 1024 * 1024;
 const CHUNK_LENGTH: usize = MAX_FRAME_LENGTH - IMPORT_ID_LENGTH;
 
+/// Parameters of `<prefix>.commit` that `upload` fills in, so users are not asked for them.
+pub const FILLED_PARAMS: &[&str] = &["importId"];
+
 /// Runs `<prefix>.begin`, the binary frames, and `<prefix>.commit`, and cancels the upload
 /// when sending fails or `interrupt` fires before the commit is answered.
 pub async fn upload(

@@ -11,7 +11,7 @@ use crate::client::{Connection, Endpoint};
 use crate::compat;
 use crate::error::Error;
 use crate::spec::{Method, Spec, type_label};
-use crate::upload::upload;
+use crate::upload::{self, upload};
 
 #[derive(Clone, Copy)]
 pub struct Output {
@@ -97,14 +97,11 @@ pub async fn call(endpoint: &Endpoint, args: Vec<String>, mut output: Output) ->
         }
         return Ok(());
     }
-    if spec.upload_prefixes().contains(&name.as_str()) {
-        let commit = spec
-            .method(&format!("{name}.commit"))
-            .expect("upload prefixes have a commit method");
+    if let Some(commit) = spec.upload_commit(name) {
         let usage = || {
             Error::Usage(format!(
                 "Usage: vcam {name} <file> {}",
-                flag_summary(&spec, commit, &["importId"])
+                flag_summary(&spec, commit, upload::FILLED_PARAMS)
             ))
         };
         let (file, flags) = rest.split_first().ok_or_else(usage)?;
@@ -114,7 +111,7 @@ pub async fn call(endpoint: &Endpoint, args: Vec<String>, mut output: Output) ->
         if let Some(error) = compat::missing_param(&spec, &known, commit.name(), flags) {
             return Err(error);
         }
-        let params = parse_params(&spec, commit, flags, &["importId"])?;
+        let params = parse_params(&spec, commit, flags, upload::FILLED_PARAMS)?;
         let interrupt = async {
             let _ = tokio::signal::ctrl_c().await;
         };
@@ -190,7 +187,7 @@ pub async fn methods(endpoint: &Endpoint, output: Output) -> Result<(), Error> {
         .collect();
     for prefix in spec.upload_prefixes() {
         let summary = spec
-            .method(&format!("{prefix}.commit"))
+            .upload_commit(prefix)
             .and_then(|m| m.summary())
             .unwrap_or_default();
         entries.push((prefix.to_owned(), format!("Uploads a file: {summary}")));
@@ -222,18 +219,15 @@ pub async fn describe(endpoint: &Endpoint, name: &str, output: Output) -> Result
         }
         return Ok(());
     }
-    if spec.upload_prefixes().contains(&name) {
-        let commit = spec
-            .method(&format!("{name}.commit"))
-            .expect("upload prefixes have a commit method");
+    if let Some(commit) = spec.upload_commit(name) {
         println!(
             "vcam {name} <file> {}",
-            flag_summary(&spec, commit, &["importId"])
+            flag_summary(&spec, commit, upload::FILLED_PARAMS)
         );
         println!();
         println!("Uploads the file with {name}.begin and binary frames, then runs {name}.commit.");
         println!();
-        print_method(&spec, commit, &["importId"], output);
+        print_method(&spec, commit, upload::FILLED_PARAMS, output);
         return Ok(());
     }
     Err(compat::missing_name(&spec, &Spec::bundled(), name)
@@ -241,13 +235,14 @@ pub async fn describe(endpoint: &Endpoint, name: &str, output: Output) -> Result
 }
 
 fn print_method(spec: &Spec, method: Method<'_>, skip: &[&str], output: Output) {
+    let params = method.params_except(skip);
     if output.json {
         output.print(&json!({
             "name": method.name(),
             "summary": method.summary(),
             "description": method.description(),
             "since": method.since(),
-            "params": method.params().iter().filter(|p| !skip.contains(&p.name)).map(|p| json!({
+            "params": params.iter().map(|p| json!({
                 "name": p.name,
                 "required": p.required,
                 "schema": p.schema,
@@ -270,11 +265,6 @@ fn print_method(spec: &Spec, method: Method<'_>, skip: &[&str], output: Output) 
         println!();
         println!("{description}");
     }
-    let params: Vec<_> = method
-        .params()
-        .into_iter()
-        .filter(|p| !skip.contains(&p.name))
-        .collect();
     if !params.is_empty() {
         println!();
         println!("Parameters:");
@@ -302,9 +292,8 @@ fn print_method(spec: &Spec, method: Method<'_>, skip: &[&str], output: Output) 
 
 fn flag_summary(spec: &Spec, method: Method<'_>, skip: &[&str]) -> String {
     method
-        .params()
+        .params_except(skip)
         .iter()
-        .filter(|p| !skip.contains(&p.name))
         .map(|p| {
             let flag = format!("--{} <{}>", p.name, type_label(spec, p.schema));
             if p.required {

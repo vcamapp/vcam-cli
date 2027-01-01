@@ -88,9 +88,17 @@ impl Spec {
     pub fn upload_prefixes(&self) -> Vec<&str> {
         self.methods()
             .filter_map(|m| m.name().strip_suffix(".begin"))
-            .filter(|prefix| prefix.ends_with(".import"))
-            .filter(|prefix| self.method(&format!("{prefix}.commit")).is_some())
+            .filter(|prefix| self.upload_commit(prefix).is_some())
             .collect()
+    }
+
+    /// The last step of the upload flow, which takes its options. None when `prefix` is not an upload flow.
+    pub fn upload_commit(&self, prefix: &str) -> Option<Method<'_>> {
+        if !prefix.ends_with(".import") {
+            return None;
+        }
+        self.method(&format!("{prefix}.begin"))?;
+        self.method(&format!("{prefix}.commit"))
     }
 }
 
@@ -152,6 +160,13 @@ impl<'a> Method<'a> {
                 since: since(raw),
             })
             .collect()
+    }
+
+    /// The parameters without the ones in `skip`, which the caller fills in
+    pub fn params_except(&self, skip: &[&str]) -> Vec<Param<'a>> {
+        let mut params = self.params();
+        params.retain(|p| !skip.contains(&p.name));
+        params
     }
 
     pub fn param(&self, name: &str) -> Option<Param<'a>> {
